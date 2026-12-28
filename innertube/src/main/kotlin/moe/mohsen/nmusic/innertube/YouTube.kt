@@ -595,6 +595,8 @@ object YouTube {
                 ?.mapNotNull { it.musicNavigationButtonRenderer }
                 ?.mapNotNull(MoodAndGenres.Companion::fromMusicNavigationButtonRenderer)
                 .orEmpty()
+                // Stable sort: Dance & Electronic first, the rest keeps YouTube's order
+                .sortedByDescending { it.endpoint.params == DANCE_AND_ELECTRONIC_PARAMS }
         )
     }
 
@@ -1286,6 +1288,9 @@ object YouTube {
     }
 
     const val MAX_GET_QUEUE_SIZE = 1000
+
+    // Same value in every content language, unlike the title
+    private const val DANCE_AND_ELECTRONIC_PARAMS = "ggMPOg1uX1NPTld3SDN3WGs4"
 
     private val VISITOR_DATA_REGEX = Regex("^Cg[t|s]")
 }
