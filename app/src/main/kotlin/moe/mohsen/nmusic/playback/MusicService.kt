@@ -243,6 +243,7 @@ import android.app.Notification
 import android.os.Build
 import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @AndroidEntryPoint
@@ -4871,8 +4872,26 @@ class MusicService :
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == Intent.ACTION_MEDIA_BUTTON && !player.isPlaying) promoteForMediaButton()
         super.onStartCommand(intent, flags, startId)
         return START_NOT_STICKY
+    }
+
+    /**
+     * MediaButtonReceiver (e.g. a car sending PLAY over Bluetooth) uses startForegroundService(), so the
+     * system kills the app if startForeground() is not called in time, even when nothing can be played.
+     */
+    private fun promoteForMediaButton() {
+        // Media3 may have left the foreground on its own, so the flag can be stale here.
+        hasCalledStartForeground = false
+        ensureStartedAsForeground()
+        scope.launch {
+            delay(MEDIA_BUTTON_PLAYBACK_TIMEOUT_MS)
+            if (player.mediaItemCount > 0 && player.playbackState != Player.STATE_IDLE) return@launch
+            ServiceCompat.stopForeground(this@MusicService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            hasCalledStartForeground = false
+            scheduleStopIfIdle()
+        }
     }
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
@@ -4901,6 +4920,7 @@ class MusicService :
 
         const val CHANNEL_ID = "music_channel_01"
         const val NOTIFICATION_ID = 888
+        private const val MEDIA_BUTTON_PLAYBACK_TIMEOUT_MS = 30_000L
         const val ERROR_CODE_NO_STREAM = 1000001
         const val CHUNK_LENGTH = 512 * 1024L
         val RETRYABLE_STREAM_RESPONSE_CODES = setOf(403, 404, 410, 416)
